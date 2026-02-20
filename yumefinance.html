@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Gestor Financeiro</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root{
+  --green:#1abc9c;
+  --green-dark:#16a085;
+  --bg-light:#f4f6f9;
+  --bg-dark:#121212;
+  --card-light:#fff;
+  --card-dark:#1e1e1e;
+  --text-light:#222;
+  --text-dark:#f1f1f1;
+}
+
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:Segoe UI;transition:.3s;}
+body.light{background:var(--bg-light);color:var(--text-light);}
+body.dark{background:var(--bg-dark);color:var(--text-dark);}
+.container{display:flex;height:100vh;}
+
+/* Sidebar */
+.sidebar{
+  width:220px;
+  background:linear-gradient(180deg,var(--green),var(--green-dark));
+  color:#fff;
+  padding:20px;
+}
+.sidebar h2{text-align:center;margin-bottom:20px;}
+.sidebar ul{list-style:none;}
+.sidebar li{
+  padding:12px;border-radius:8px;margin-bottom:10px;cursor:pointer;
+}
+.sidebar li:hover{background:rgba(255,255,255,.2);}
+.theme-btn{
+  margin-top:20px;width:100%;padding:10px;
+  border:none;border-radius:8px;background:#fff;color:var(--green-dark);
+  font-weight:bold;cursor:pointer;
+}
+
+/* Main */
+main{flex:1;padding:25px;overflow:auto;}
+.tab{display:none;}
+.tab.active{display:block;transition:0.2s ease;}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:25px;}
+.profile{position:relative;}
+.profile img{border-radius:50%;cursor:pointer;border:2px solid var(--green);}
+.profile-menu{
+  position:absolute;right:0;top:50px;background:#fff;border-radius:8px;
+  display:none;box-shadow:0 4px 15px rgba(0,0,0,.2);
+}
+body.dark .profile-menu{background:var(--card-dark);}
+.profile-menu p{padding:12px;cursor:pointer;}
+.profile-menu p:hover{background:var(--green);color:#fff;}
+
+/* Cards */
+.cards{display:flex;gap:20px;margin-bottom:25px;}
+.card{flex:1;background:var(--card-light);padding:20px;border-radius:12px;}
+body.dark .card{background:var(--card-dark);}
+
+/* Gráfico */
+#mainChart{max-width:500px;max-height:280px;margin:auto;}
+
+/* Inputs */
+input,select{padding:10px;margin:5px 5px 10px 0;border-radius:8px;border:1px solid #ccc;}
+button{padding:10px 15px;border:none;border-radius:8px;background:var(--green);color:#fff;cursor:pointer;}
+button:hover{background:var(--green-dark);}
+
+/* Lista */
+#expenseList li{
+  background:var(--card-light);padding:12px;border-radius:8px;margin-bottom:8px;
+  display:flex;justify-content:space-between;
+}
+body.dark #expenseList li{background:var(--card-dark);}
+.remove-btn{background:crimson;padding:6px 10px;font-size:12px;}
+</style>
+</head>
+
+<body class="light">
+
+<div class="container">
+
+<aside class="sidebar">
+<h2>💰 Finance</h2>
+<ul>
+<li onclick="changeTab('dashboard')">Dashboard</li>
+<li onclick="changeTab('salary')">Salário</li>
+<li onclick="changeTab('expenses')">Gastos</li>
+<li onclick="changeTab('goals')">Metas</li>
+</ul>
+<button class="theme-btn" onclick="toggleTheme()">Alternar Tema</button>
+</aside>
+
+<main>
+
+<div class="topbar">
+<h1 id="page-title">Dashboard</h1>
+<div class="profile">
+<img src="https://i.pravatar.cc/40" onclick="toggleProfileMenu()">
+<div class="profile-menu" id="profileMenu">
+<p onclick="alert('Configurações em breve')">Configurações</p>
+<p onclick="alert('Logout futuramente')">Logout</p>
+</div>
+</div>
+</div>
+
+<!-- DASHBOARD -->
+<section id="dashboard" class="tab active">
+<div class="cards">
+<div class="card"><h3>Salário</h3><p id="dashboardSalary">R$ 0,00</p></div>
+<div class="card"><h3>Gastos</h3><p id="dashboardExpenses">R$ 0,00</p></div>
+<div class="card"><h3>Saldo</h3><p id="dashboardBalance">R$ 0,00</p></div>
+</div>
+
+<label for="chartType">Tipo de gráfico:</label>
+<select id="chartType" onchange="updateDashboard()">
+<option value="pie">Pizza</option>
+<option value="doughnut">Redondo</option>
+<option value="bar">Barra</option>
+</select>
+
+<canvas id="mainChart"></canvas>
+</section>
+
+<!-- SALÁRIO -->
+<section id="salary" class="tab">
+<h2>Definir Salário</h2>
+<input type="number" id="salaryInput" placeholder="Digite seu salário">
+<button onclick="setSalary()">Salvar</button>
+</section>
+
+<!-- GASTOS -->
+<section id="expenses" class="tab">
+<h2>Adicionar Gasto</h2>
+<input type="text" id="expenseName" placeholder="Produto">
+<input type="number" id="expenseValue" placeholder="Valor">
+<select id="expenseCategory">
+<option>Alimentação</option>
+<option>Transporte</option>
+<option>Moradia</option>
+<option>Lazer</option>
+<option>Outros</option>
+</select>
+<button onclick="addExpense()">Adicionar</button>
+<ul id="expenseList"></ul>
+</section>
+
+<!-- METAS -->
+<section id="goals" class="tab">
+<h2>Metas</h2>
+<input type="text" id="goalName" placeholder="Nome da Meta">
+<input type="number" id="goalValue" placeholder="Valor">
+<button onclick="addGoal()">Criar</button>
+<ul id="goalList"></ul>
+</section>
+
+</main>
+</div>
+
+<script>
+let chart;
+
+function changeTab(tab){
+document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+document.getElementById(tab).classList.add('active');
+document.getElementById('page-title').innerText=tab.charAt(0).toUpperCase()+tab.slice(1);
+}
+
+function toggleTheme(){
+const body=document.body;
+body.classList.toggle('dark');
+body.classList.toggle('light');
+}
+
+function toggleProfileMenu(){
+const menu=document.getElementById('profileMenu');
+menu.style.display=menu.style.display==='block'?'none':'block';
+}
+
+function setSalary(){
+const salary=parseFloat(document.getElementById('salaryInput').value);
+if(isNaN(salary))return;
+localStorage.setItem('salary',salary);
+updateDashboard();
+}
+
+function addExpense(){
+const name=document.getElementById('expenseName').value;
+const value=parseFloat(document.getElementById('expenseValue').value);
+const category=document.getElementById('expenseCategory').value;
+if(!name||isNaN(value))return;
+
+const date=new Date().toLocaleDateString('pt-BR');
+
+let expenses=JSON.parse(localStorage.getItem('expenses'))||[];
+expenses.push({id:Date.now(),name,value,category,date});
+localStorage.setItem('expenses',JSON.stringify(expenses));
+
+loadExpenses();
+updateDashboard();
+}
+
+function removeExpense(id){
+let expenses=JSON.parse(localStorage.getItem('expenses'))||[];
+expenses=expenses.filter(e=>e.id!==id);
+localStorage.setItem('expenses',JSON.stringify(expenses));
+loadExpenses();
+updateDashboard();
+}
+
+function loadExpenses(){
+const list=document.getElementById('expenseList');
+list.innerHTML='';
+const expenses=JSON.parse(localStorage.getItem('expenses'))||[];
+expenses.forEach(e=>{
+const li=document.createElement('li');
+li.innerHTML=`
+<div>
+<strong>${e.name}</strong><br>
+R$ ${e.value.toFixed(2)} | ${e.category}<br>
+<small>${e.date}</small>
+</div>
+<button class="remove-btn" onclick="removeExpense(${e.id})">Remover</button>
+`;
+list.appendChild(li);
+});
+}
+
+function updateDashboard(){
+const salary=parseFloat(localStorage.getItem('salary'))||0;
+const expenses=JSON.parse(localStorage.getItem('expenses'))||[];
+const total=expenses.reduce((a,b)=>a+b.value,0);
+const balance=salary-total;
+
+document.getElementById('dashboardSalary').innerText=`R$ ${salary.toFixed(2)}`;
+document.getElementById('dashboardExpenses').innerText=`R$ ${total.toFixed(2)}`;
+document.getElementById('dashboardBalance').innerText=`R$ ${balance.toFixed(2)}`;
+
+const grouped={};
+expenses.forEach(e=>{grouped[e.category]=(grouped[e.category]||0)+e.value;});
+
+const chartType=document.getElementById('chartType').value;
+
+if(chart)chart.destroy();
+chart=new Chart(document.getElementById('mainChart'),{
+type:chartType,
+data:{
+labels:Object.keys(grouped),
+datasets:[{
+data:Object.values(grouped),
+backgroundColor:['#1abc9c','#16a085','#27ae60','#2ecc71','#48c9b0']
+}]
+},
+options:{responsive:true,plugins:{legend:{position:'bottom'}}}
+});
+}
+
+function addGoal(){
+const name=document.getElementById('goalName').value;
+const value=parseFloat(document.getElementById('goalValue').value);
+if(!name||isNaN(value))return;
+
+let goals=JSON.parse(localStorage.getItem('goals'))||[];
+goals.push({name,value});
+localStorage.setItem('goals',JSON.stringify(goals));
+loadGoals();
+}
+
+function loadGoals(){
+const list=document.getElementById('goalList');
+list.innerHTML='';
+const goals=JSON.parse(localStorage.getItem('goals'))||[];
+goals.forEach(g=>{
+const li=document.createElement('li');
+li.innerText=`${g.name} - R$ ${g.value.toFixed(2)}`;
+list.appendChild(li);
+});
+}
+
+window.onload=()=>{
+loadExpenses();
+loadGoals();
+updateDashboard();
+}
+</script>
+
+</body>
+</html>
